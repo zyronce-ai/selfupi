@@ -19,7 +19,20 @@ for d in db uploads logs; do
   ln -sfn "$DATA/$d" "$APP/storage/$d"
 done
 chown -R www-data:www-data "$DATA" 2>/dev/null || true
+
 chown www-data:www-data "$APP"
+
+echo "== DATA perms =="
+ls -ld /data /data/db /data/uploads /data/logs "$APP/storage" "$APP/storage/db" || true
+ls -la /data/db /data/logs || true
+(
+  sleep 15
+  for f in /data/logs/*; do
+    [ -f "$f" ] && { echo "== $f =="; tail -n 40 "$f"; }
+  done
+) &
+
+
 
 if [ -f "$DATA/.env" ]; then
   cp "$DATA/.env" "$APP/.env"
