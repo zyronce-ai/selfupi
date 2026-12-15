@@ -2,6 +2,16 @@
 set -e
 APP=/var/www/html
 DATA=/data
+echo "== MPM before =="
+ls -l /etc/apache2/mods-enabled | grep -i mpm || true
+grep -rn "LoadModule mpm" /etc/apache2 || true
+rm -f /etc/apache2/mods-enabled/mpm_event.load /etc/apache2/mods-enabled/mpm_event.conf
+rm -f /etc/apache2/mods-enabled/mpm_worker.load /etc/apache2/mods-enabled/mpm_worker.conf
+[ -e /etc/apache2/mods-enabled/mpm_prefork.load ] || ln -s ../mods-available/mpm_prefork.load /etc/apache2/mods-enabled/mpm_prefork.load
+[ -e /etc/apache2/mods-enabled/mpm_prefork.conf ] || ln -s ../mods-available/mpm_prefork.conf /etc/apache2/mods-enabled/mpm_prefork.conf
+echo "== MPM after =="
+ls -l /etc/apache2/mods-enabled | grep -i mpm || true
+
 
 mkdir -p "$DATA/db" "$DATA/uploads" "$DATA/logs"
 for d in db uploads logs; do
