@@ -1,0 +1,54 @@
+#!/bin/sh
+set -e
+APP=/var/www/html
+DATA=/data
+
+mkdir -p "$DATA/db" "$DATA/uploads" "$DATA/logs"
+for d in db uploads logs; do
+  rm -rf "$APP/storage/$d"
+  ln -sfn "$DATA/$d" "$APP/storage/$d"
+done
+chown -R www-data:www-data "$DATA" 2>/dev/null || true
+chown www-data:www-data "$APP"
+
+if [ -f "$DATA/.env" ]; then
+  cp "$DATA/.env" "$APP/.env"
+  chown www-data:www-data "$APP/.env"
+fi
+
+apply_overrides() {
+  [ -f "$APP/.env" ] || return 0
+  [ -n "$ENV_OVERRIDES" ] || return 0
+  echo "$ENV_OVERRIDES" | tr ';' '\n' | while IFS='=' read -r k v; do
+    [ -n "$k" ] || continue
+    if grep -q "^$k=" "$APP/.env"; then
+      sed -i "s|^$k=.*|$k=$v|" "$APP/.env"
+    else
+      echo "$k=$v" >> "$APP/.env"
+    fi
+  done
+  chown www-data:www-data "$APP/.env"
+}
+apply_overrides
+
+(
+  while true; do
+    sleep 10
+    apply_overrides
+    if [ -f "$APP/.env" ] && ! cmp -s "$APP/.env" "$DATA/.env"; then
+      cp "$APP/.env" "$DATA/.env"
+    fi
+  done
+) &
+
+(
+  while true; do
+    su -s /bin/sh www-data -c "cd $APP && php bin/selfupi worker --once" >/dev/null 2>&1 || true
+    sleep 60
+  done
+) &
+
+sed -ri "s/^Listen [0-9]+/Listen ${PORT:-80}/" /etc/apache2/ports.conf
+sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT:-80}>/" /etc/apache2/sites-available/000-default.conf
+
+exec apache2-foreground
